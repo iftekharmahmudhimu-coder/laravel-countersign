@@ -1,0 +1,12 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - src
+        - database
+    ignoreErrors:
+        # Larastan cannot see views that a package registers under its own namespace.
+        - message: '#expects view-string, string given#'
+          path: src/Http/Controllers/ReviewController.php

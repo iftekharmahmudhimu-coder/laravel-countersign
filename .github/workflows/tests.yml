@@ -1,0 +1,74 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+        laravel: ['^12.62', '^13.15']
+        dependencies: [prefer-stable]
+        include:
+          - { php: '8.3', laravel: '^12.62', dependencies: prefer-lowest }
+    name: PHP ${{ matrix.php }}, Laravel ${{ matrix.laravel }}, ${{ matrix.dependencies }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '${{ matrix.php }}', coverage: none }
+      - run: composer require "laravel/framework:${{ matrix.laravel }}" --no-interaction --no-update
+      - run: composer update --${{ matrix.dependencies }} --prefer-stable --no-interaction --no-progress
+      - run: vendor/bin/pest
+
+  databases:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { driver: mysql, port: 3306, user: root }
+          - { driver: pgsql, port: 5432, user: postgres }
+    name: ${{ matrix.driver }}, with race conditions
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: secret, MYSQL_DATABASE: countersign }
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -psecret" --health-interval=5s --health-retries=20
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: secret, POSTGRES_DB: countersign }
+        ports: ['5432:5432']
+        options: --health-cmd=pg_isready --health-interval=5s --health-retries=20
+    env:
+      DB_CONNECTION: ${{ matrix.driver }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ matrix.port }}
+      DB_DATABASE: countersign
+      DB_USERNAME: ${{ matrix.user }}
+      DB_PASSWORD: secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.5', extensions: 'pcntl, posix, pdo_mysql, pdo_pgsql', coverage: none }
+      - run: composer update --no-interaction --no-progress
+      - run: vendor/bin/pest
+
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.5', coverage: none }
+      - run: composer update --no-interaction --no-progress
+      - run: composer validate --strict
+      - run: composer lint
+      - run: composer analyse
